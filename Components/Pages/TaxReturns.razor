@@ -1,0 +1,152 @@
+@page "/taxreturns"
+@using TaxCRM.Models
+@using TaxCRM.Services
+@inject TaxReturnService TaxReturnService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Tax Returns</PageTitle>
+
+<h3>Tax Returns</h3>
+
+<div class="mb-3">
+    <div class="row">
+        <div class="col-md-6">
+            <div class="btn-group" role="group">
+                <button class="btn @(selectedStatus == null ? "btn-primary" : "btn-outline-primary")" 
+                        @onclick="() => FilterByStatus(null)">
+                    All
+                </button>
+                @foreach (TaxReturnStatus status in Enum.GetValues<TaxReturnStatus>())
+                {
+                    <button class="btn @(selectedStatus == status ? "btn-primary" : "btn-outline-primary")" 
+                            @onclick="() => FilterByStatus(status)">
+                        @status
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="col-md-6 text-end">
+            <button class="btn btn-primary" @onclick="NavigateToNewTaxReturn">
+                <i class="bi bi-plus"></i> Add New Tax Return
+            </button>
+        </div>
+    </div>
+</div>
+
+@if (taxReturns == null)
+{
+    <p><em>Loading...</em></p>
+}
+else if (!taxReturns.Any())
+{
+    <p>No tax returns found.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Client</th>
+                    <th>Tax Year</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th>Expected Completion</th>
+                    <th>Filed Date</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var taxReturn in taxReturns)
+                {
+                    <tr>
+                        <td>@taxReturn.Client.FullName</td>
+                        <td>@taxReturn.TaxYear</td>
+                        <td>@taxReturn.ReturnType</td>
+                        <td><span class="badge bg-@(GetStatusColor(taxReturn.Status))">@taxReturn.Status</span></td>
+                        <td>@(taxReturn.ExpectedCompletionDate?.ToString("d") ?? "N/A")</td>
+                        <td>@(taxReturn.FiledDate?.ToString("d") ?? "N/A")</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ViewTaxReturn(taxReturn.Id)">
+                                View
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => EditTaxReturn(taxReturn.Id)">
+                                Edit
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteTaxReturn(taxReturn.Id)">
+                                Delete
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<TaxReturn>? taxReturns;
+    private TaxReturnStatus? selectedStatus;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTaxReturns();
+    }
+
+    private async Task LoadTaxReturns()
+    {
+        if (selectedStatus.HasValue)
+        {
+            taxReturns = await TaxReturnService.GetTaxReturnsByStatusAsync(selectedStatus.Value);
+        }
+        else
+        {
+            taxReturns = await TaxReturnService.GetTaxReturnsAsync();
+        }
+    }
+
+    private async Task FilterByStatus(TaxReturnStatus? status)
+    {
+        selectedStatus = status;
+        await LoadTaxReturns();
+    }
+
+    private void NavigateToNewTaxReturn()
+    {
+        NavigationManager.NavigateTo("/taxreturns/new");
+    }
+
+    private void ViewTaxReturn(int id)
+    {
+        NavigationManager.NavigateTo($"/taxreturns/{id}");
+    }
+
+    private void EditTaxReturn(int id)
+    {
+        NavigationManager.NavigateTo($"/taxreturns/{id}/edit");
+    }
+
+    private async Task DeleteTaxReturn(int id)
+    {
+        if (await TaxReturnService.DeleteTaxReturn(id))
+        {
+            await LoadTaxReturns();
+        }
+    }
+
+    private string GetStatusColor(TaxReturnStatus status)
+    {
+        return status switch
+        {
+            TaxReturnStatus.NotStarted => "secondary",
+            TaxReturnStatus.InProgress => "primary",
+            TaxReturnStatus.WaitingForClient => "warning",
+            TaxReturnStatus.Review => "info",
+            TaxReturnStatus.Filed => "success",
+            TaxReturnStatus.Accepted => "success",
+            TaxReturnStatus.Rejected => "danger",
+            TaxReturnStatus.Completed => "success",
+            _ => "secondary"
+        };
+    }
+}

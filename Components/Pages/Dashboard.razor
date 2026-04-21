@@ -1,0 +1,218 @@
+@page "/"
+@page "/dashboard"
+@using TaxCRM.Models
+@using TaxCRM.Services
+@inject ClientService ClientService
+@inject TaxReturnService TaxReturnService
+
+<PageTitle>Dashboard</PageTitle>
+
+<h3>Tax CRM Dashboard</h3>
+
+@if (isLoading)
+{
+    <p><em>Loading dashboard...</em></p>
+}
+else
+{
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card bg-primary text-white">
+                <div class="card-body">
+                    <h5 class="card-title">Total Clients</h5>
+                    <h2>@totalClients</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-success text-white">
+                <div class="card-body">
+                    <h5 class="card-title">Active Returns</h5>
+                    <h2>@activeReturns</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-warning text-white">
+                <div class="card-body">
+                    <h5 class="card-title">Pending Review</h5>
+                    <h2>@pendingReview</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-info text-white">
+                <div class="card-body">
+                    <h5 class="card-title">Upcoming Deadlines</h5>
+                    <h2>@upcomingDeadlines</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Recent Tax Returns</h5>
+                </div>
+                <div class="card-body">
+                    @if (recentReturns == null || !recentReturns.Any())
+                    {
+                        <p>No recent tax returns.</p>
+                    }
+                    else
+                    {
+                        <div class="list-group list-group-flush">
+                            @foreach (var taxReturn in recentReturns.Take(5))
+                            {
+                                <div class="list-group-item d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <strong>@taxReturn.Client.FullName</strong><br />
+                                        <small class="text-muted">@taxReturn.TaxYear @taxReturn.ReturnType</small>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="badge bg-@(GetStatusColor(taxReturn.Status))">@taxReturn.Status</span><br />
+                                        <small class="text-muted">@taxReturn.CreatedAt.ToString("d")</small>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Upcoming Deadlines</h5>
+                </div>
+                <div class="card-body">
+                    @if (upcomingDeadlineReturns == null || !upcomingDeadlineReturns.Any())
+                    {
+                        <p>No upcoming deadlines.</p>
+                    }
+                    else
+                    {
+                        <div class="list-group list-group-flush">
+                            @foreach (var taxReturn in upcomingDeadlineReturns.Take(5))
+                            {
+                                <div class="list-group-item d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <strong>@taxReturn.Client.FullName</strong><br />
+                                        <small class="text-muted">@taxReturn.TaxYear @taxReturn.ReturnType</small>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="badge bg-@(GetStatusColor(taxReturn.Status))">@taxReturn.Status</span><br />
+                                        <small class="text-muted">Due: @taxReturn.ExpectedCompletionDate?.ToString("d")</small>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Return Status Overview</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        @foreach (var status in Enum.GetValues<TaxReturnStatus>())
+                        {
+                            var count = statusCounts.GetValueOrDefault(status, 0);
+                            if (count > 0)
+                            {
+                                <div class="col-md-3 mb-3">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span>@status</span>
+                                        <span class="badge bg-@(GetStatusColor(status))">@count</span>
+                                    </div>
+                                    <div class="progress mt-2" style="height: 8px;">
+                                        <div class="progress-bar bg-@(GetStatusColor(status))" 
+                                             style="width: @(totalReturns > 0 ? (count * 100 / totalReturns) : 0)%"></div>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool isLoading = true;
+    private int totalClients = 0;
+    private int activeReturns = 0;
+    private int pendingReview = 0;
+    private int upcomingDeadlines = 0;
+    private int totalReturns = 0;
+    private List<TaxReturn>? recentReturns;
+    private List<TaxReturn>? upcomingDeadlineReturns;
+    private Dictionary<TaxReturnStatus, int> statusCounts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardData();
+    }
+
+    private async Task LoadDashboardData()
+    {
+        try
+        {
+            var clients = await ClientService.GetClientsAsync();
+            totalClients = clients.Count;
+
+            var taxReturns = await TaxReturnService.GetTaxReturnsAsync();
+            totalReturns = taxReturns.Count;
+            recentReturns = taxReturns.OrderByDescending(tr => tr.CreatedAt).ToList();
+
+            activeReturns = taxReturns.Count(tr => 
+                tr.Status == TaxReturnStatus.InProgress || 
+                tr.Status == TaxReturnStatus.WaitingForClient);
+
+            pendingReview = taxReturns.Count(tr => tr.Status == TaxReturnStatus.Review);
+
+            upcomingDeadlineReturns = await TaxReturnService.GetUpcomingDeadlinesAsync(30);
+            upcomingDeadlines = upcomingDeadlineReturns.Count;
+
+            // Calculate status counts
+            statusCounts = taxReturns
+                .GroupBy(tr => tr.Status)
+                .ToDictionary(g => g.Key, g => g.Count());
+        }
+        catch (Exception ex)
+        {
+            // Handle error appropriately
+            Console.WriteLine($"Error loading dashboard data: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string GetStatusColor(TaxReturnStatus status)
+    {
+        return status switch
+        {
+            TaxReturnStatus.NotStarted => "secondary",
+            TaxReturnStatus.InProgress => "primary",
+            TaxReturnStatus.WaitingForClient => "warning",
+            TaxReturnStatus.Review => "info",
+            TaxReturnStatus.Filed => "success",
+            TaxReturnStatus.Accepted => "success",
+            TaxReturnStatus.Rejected => "danger",
+            TaxReturnStatus.Completed => "success",
+            _ => "secondary"
+        };
+    }
+}

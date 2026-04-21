@@ -1,0 +1,206 @@
+@page "/taxreturns/{id:int}"
+@using TaxCRM.Models
+@using TaxCRM.Services
+@inject TaxReturnService TaxReturnService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Tax Return Details</PageTitle>
+
+@if (taxReturn == null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <h3>@taxReturn.Client.FullName - @taxReturn.TaxYear Tax Return</h3>
+            <p class="text-muted">Tax Return ID: @taxReturn.Id</p>
+        </div>
+        <div class="col-md-4 text-end">
+            <button class="btn btn-primary me-2" @onclick="EditTaxReturn">
+                Edit Tax Return
+            </button>
+            <button class="btn btn-info" @onclick="ViewClient">
+                View Client
+            </button>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Return Information</h5>
+                </div>
+                <div class="card-body">
+                    <table class="table table-borderless">
+                        <tr>
+                            <td><strong>Tax Year:</strong></td>
+                            <td>@taxReturn.TaxYear</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Return Type:</strong></td>
+                            <td>@taxReturn.ReturnType</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Status:</strong></td>
+                            <td><span class="badge bg-@(GetStatusColor(taxReturn.Status))">@taxReturn.Status</span></td>
+                        </tr>
+                        <tr>
+                            <td><strong>Expected Completion:</strong></td>
+                            <td>@(taxReturn.ExpectedCompletionDate?.ToString("d") ?? "Not set")</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Filed Date:</strong></td>
+                            <td>@(taxReturn.FiledDate?.ToString("d") ?? "Not filed")</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Financial Information</h5>
+                </div>
+                <div class="card-body">
+                    <table class="table table-borderless">
+                        <tr>
+                            <td><strong>Total Income:</strong></td>
+                            <td>@(taxReturn.TotalIncome?.ToString("C") ?? "N/A")</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Total Tax:</strong></td>
+                            <td>@(taxReturn.TotalTax?.ToString("C") ?? "N/A")</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Refund Amount:</strong></td>
+                            <td>@(taxReturn.RefundAmount?.ToString("C") ?? "N/A")</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Amount Owed:</strong></td>
+                            <td>@(taxReturn.AmountOwed?.ToString("C") ?? "N/A")</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(taxReturn.Notes))
+    {
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Notes</h5>
+                    </div>
+                    <div class="card-body">
+                        <p>@taxReturn.Notes</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5>Documents</h5>
+                    <button class="btn btn-sm btn-primary">Add Document</button>
+                </div>
+                <div class="card-body">
+                    @if (taxReturn.Documents == null || !taxReturn.Documents.Any())
+                    {
+                        <p>No documents uploaded.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>File Name</th>
+                                        <th>Type</th>
+                                        <th>Size</th>
+                                        <th>Uploaded</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var doc in taxReturn.Documents)
+                                    {
+                                        <tr>
+                                            <td>@doc.FileName</td>
+                                            <td>@doc.Type</td>
+                                            <td>@FormatFileSize(doc.FileSize)</td>
+                                            <td>@doc.UploadedAt.ToString("d")</td>
+                                            <td>
+                                                <button class="btn btn-sm btn-outline-primary">Download</button>
+                                                <button class="btn btn-sm btn-outline-danger">Delete</button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private TaxReturn? taxReturn;
+
+    protected override async Task OnInitializedAsync()
+    {
+        taxReturn = await TaxReturnService.GetTaxReturnByIdAsync(Id);
+    }
+
+    private void EditTaxReturn()
+    {
+        NavigationManager.NavigateTo($"/taxreturns/{taxReturn.Id}/edit");
+    }
+
+    private void ViewClient()
+    {
+        NavigationManager.NavigateTo($"/clients/{taxReturn.ClientId}");
+    }
+
+    private string GetStatusColor(TaxReturnStatus status)
+    {
+        return status switch
+        {
+            TaxReturnStatus.NotStarted => "secondary",
+            TaxReturnStatus.InProgress => "primary",
+            TaxReturnStatus.WaitingForClient => "warning",
+            TaxReturnStatus.Review => "info",
+            TaxReturnStatus.Filed => "success",
+            TaxReturnStatus.Accepted => "success",
+            TaxReturnStatus.Rejected => "danger",
+            TaxReturnStatus.Completed => "success",
+            _ => "secondary"
+        };
+    }
+
+    private string FormatFileSize(long bytes)
+    {
+        string[] suffixes = { "B", "KB", "MB", "GB" };
+        int counter = 0;
+        decimal number = bytes;
+        while (Math.Round(number / 1024) >= 1)
+        {
+            number /= 1024;
+            counter++;
+        }
+        return $"{number:n1} {suffixes[counter]}";
+    }
+}

@@ -1,0 +1,205 @@
+@page "/clients/{id:int}"
+@using TaxCRM.Models
+@using TaxCRM.Services
+@inject ClientService ClientService
+@inject TaxReturnService TaxReturnService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Client Details</PageTitle>
+
+@if (client == null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <h3>@client.FullName</h3>
+            <p class="text-muted">Client ID: @client.Id</p>
+        </div>
+        <div class="col-md-4 text-end">
+            <button class="btn btn-primary me-2" @onclick="EditClient">
+                Edit Client
+            </button>
+            <button class="btn btn-success" @onclick="AddTaxReturn">
+                Add Tax Return
+            </button>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <h5>Contact Information</h5>
+            <table class="table table-borderless">
+                <tr>
+                    <td><strong>Email:</strong></td>
+                    <td>@client.Email</td>
+                </tr>
+                <tr>
+                    <td><strong>Phone:</strong></td>
+                    <td>@client.Phone</td>
+                </tr>
+                <tr>
+                    <td><strong>Address:</strong></td>
+                    <td>@client.Address<br />@client.City, @client.State @client.ZipCode</td>
+                </tr>
+                @if (!string.IsNullOrEmpty(client.SSN))
+                {
+                    <tr>
+                        <td><strong>SSN:</strong></td>
+                        <td>***-**-@client.SSN.Substring(client.SSN.Length - 4)</td>
+                    </tr>
+                }
+                @if (!string.IsNullOrEmpty(client.EIN))
+                {
+                    <tr>
+                        <td><strong>EIN:</strong></td>
+                        <td>**-***-@client.EIN.Substring(client.EIN.Length - 4)</td>
+                    </tr>
+                }
+            </table>
+        </div>
+        <div class="col-md-6">
+            <h5>Tax Returns</h5>
+            @if (taxReturns == null)
+            {
+                <p><em>Loading tax returns...</em></p>
+            }
+            else if (!taxReturns.Any())
+            {
+                <p>No tax returns found.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Tax Year</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var taxReturn in taxReturns)
+                            {
+                                <tr>
+                                    <td>@taxReturn.TaxYear</td>
+                                    <td>@taxReturn.ReturnType</td>
+                                    <td><span class="badge bg-@(GetStatusColor(taxReturn.Status))">@taxReturn.Status</span></td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-primary" @onclick="(() => ViewTaxReturn(taxReturn.Id))">
+                                            View
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-12">
+            <h5>Notes</h5>
+            <div class="mb-3">
+                <textarea class="form-control" rows="3" placeholder="Add a note..." @bind="newNoteContent"></textarea>
+                <button class="btn btn-primary mt-2" @onclick="AddNote">Add Note</button>
+            </div>
+            
+            @if (client.Notes != null && client.Notes.Any())
+            {
+                <div class="list-group">
+                    @foreach (var note in client.Notes.OrderByDescending(n => n.CreatedAt))
+                    {
+                        <div class="list-group-item">
+                            <div class="d-flex justify-content-between">
+                                <small class="text-muted">@note.CreatedAt.ToString("g")</small>
+                                @if (note.IsImportant)
+                                {
+                                    <span class="badge bg-warning">Important</span>
+                                }
+                            </div>
+                            <p class="mb-0 mt-1">@note.Content</p>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Client? client;
+    private List<TaxReturn>? taxReturns;
+    private string newNoteContent = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadClient();
+    }
+
+    private async Task LoadClient()
+    {
+        client = await ClientService.GetClientByIdAsync(Id);
+        if (client != null)
+        {
+            taxReturns = await TaxReturnService.GetTaxReturnsByClientIdAsync(client.Id);
+        }
+    }
+
+    private void EditClient()
+    {
+        NavigationManager.NavigateTo($"/clients/{client.Id}/edit");
+    }
+
+    private void AddTaxReturn()
+    {
+        NavigationManager.NavigateTo($"/taxreturns/new?clientId={client.Id}");
+    }
+
+    private void ViewTaxReturn(int id)
+    {
+        NavigationManager.NavigateTo($"/taxreturns/{id}");
+    }
+
+    private async Task AddNote()
+    {
+        if (string.IsNullOrWhiteSpace(newNoteContent) || client == null) return;
+
+        var note = new Note
+        {
+            ClientId = client.Id,
+            Content = newNoteContent,
+            CreatedAt = DateTime.UtcNow,
+            CreatedBy = "System" // TODO: Replace with actual user
+        };
+
+        // TODO: Implement note service
+        newNoteContent = string.Empty;
+        await LoadClient();
+    }
+
+    private string GetStatusColor(TaxReturnStatus status)
+    {
+        return status switch
+        {
+            TaxReturnStatus.NotStarted => "secondary",
+            TaxReturnStatus.InProgress => "primary",
+            TaxReturnStatus.WaitingForClient => "warning",
+            TaxReturnStatus.Review => "info",
+            TaxReturnStatus.Filed => "success",
+            TaxReturnStatus.Accepted => "success",
+            TaxReturnStatus.Rejected => "danger",
+            TaxReturnStatus.Completed => "success",
+            _ => "secondary"
+        };
+    }
+}

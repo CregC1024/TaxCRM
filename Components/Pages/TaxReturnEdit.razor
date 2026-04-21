@@ -1,0 +1,179 @@
+@page "/taxreturns/{id:int}/edit"
+@page "/taxreturns/new"
+@using TaxCRM.Models
+@using TaxCRM.Services
+@inject TaxReturnService TaxReturnService
+@inject ClientService ClientService
+@inject NavigationManager NavigationManager
+
+<PageTitle>@(IsNewTaxReturn ? "New Tax Return" : "Edit Tax Return")</PageTitle>
+
+<h3>@(IsNewTaxReturn ? "New Tax Return" : "Edit Tax Return")</h3>
+
+@if (IsLoading)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <EditForm Model="@taxReturn" OnValidSubmit="HandleValidSubmit">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="row">
+            <div class="col-md-6">
+                <div class="mb-3">
+                    <label for="clientId" class="form-label">Client</label>
+                    @if (IsNewTaxReturn && ClientId.HasValue)
+                    {
+                        <InputNumber id="clientId" class="form-control" @bind-Value="taxReturn.ClientId" readonly />
+                    }
+                    else
+                    {
+                        <InputSelect id="clientId" class="form-select" @bind-Value="taxReturn.ClientId">
+                            <option value="">Select a client</option>
+                            @if (clients != null)
+                            {
+                                @foreach (var client in clients)
+                                {
+                                    <option value="@client.Id">@client.FullName</option>
+                                }
+                            }
+                        </InputSelect>
+                    }
+                    <ValidationMessage For="@(() => taxReturn.ClientId)" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="taxYear" class="form-label">Tax Year</label>
+                    <InputNumber id="taxYear" class="form-control" @bind-Value="taxReturn.TaxYear" />
+                    <ValidationMessage For="@(() => taxReturn.TaxYear)" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="returnType" class="form-label">Return Type</label>
+                    <InputSelect id="returnType" class="form-select" @bind-Value="taxReturn.ReturnType">
+                        @foreach (TaxReturnType returnType in Enum.GetValues<TaxReturnType>())
+                        {
+                            <option value="@returnType">@returnType</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => taxReturn.ReturnType)" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="status" class="form-label">Status</label>
+                    <InputSelect id="status" class="form-select" @bind-Value="taxReturn.Status">
+                        @foreach (TaxReturnStatus status in Enum.GetValues<TaxReturnStatus>())
+                        {
+                            <option value="@status">@status</option>
+                        }
+                    </InputSelect>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="mb-3">
+                    <label for="expectedCompletionDate" class="form-label">Expected Completion Date</label>
+                    <InputDate id="expectedCompletionDate" class="form-control" @bind-Value="taxReturn.ExpectedCompletionDate" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="filedDate" class="form-label">Filed Date</label>
+                    <InputDate id="filedDate" class="form-control" @bind-Value="taxReturn.FiledDate" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="totalIncome" class="form-label">Total Income</label>
+                    <InputNumber id="totalIncome" class="form-control" @bind-Value="taxReturn.TotalIncome" format="F2" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="totalTax" class="form-label">Total Tax</label>
+                    <InputNumber id="totalTax" class="form-control" @bind-Value="taxReturn.TotalTax" format="F2" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="refundAmount" class="form-label">Refund Amount</label>
+                    <InputNumber id="refundAmount" class="form-control" @bind-Value="taxReturn.RefundAmount" format="F2" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="amountOwed" class="form-label">Amount Owed</label>
+                    <InputNumber id="amountOwed" class="form-control" @bind-Value="taxReturn.AmountOwed" format="F2" />
+                </div>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label for="notes" class="form-label">Notes</label>
+            <InputTextArea id="notes" class="form-control" @bind-Value="taxReturn.Notes" rows="4" />
+        </div>
+
+        <div class="mb-3">
+            <button type="submit" class="btn btn-primary">
+                @(IsNewTaxReturn ? "Create Tax Return" : "Update Tax Return")
+            </button>
+            <button type="button" class="btn btn-secondary ms-2" @onclick="Cancel">
+                Cancel
+            </button>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public int? ClientId { get; set; }
+
+    private TaxReturn taxReturn = new TaxReturn();
+    private List<Client>? clients;
+    private bool IsLoading = true;
+    private bool IsNewTaxReturn => !Id.HasValue;
+
+    protected override async Task OnInitializedAsync()
+    {
+        clients = await ClientService.GetClientsAsync();
+
+        if (!IsNewTaxReturn)
+        {
+            taxReturn = await TaxReturnService.GetTaxReturnByIdAsync(Id.Value) ?? new TaxReturn();
+        }
+        else if (ClientId.HasValue)
+        {
+            taxReturn.ClientId = ClientId.Value;
+            taxReturn.TaxYear = DateTime.Now.Year - 1; // Default to last year
+        }
+
+        IsLoading = false;
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        if (IsNewTaxReturn)
+        {
+            await TaxReturnService.CreateTaxReturnAsync(taxReturn);
+            NavigationManager.NavigateTo($"/taxreturns/{taxReturn.Id}");
+        }
+        else
+        {
+            await TaxReturnService.UpdateTaxReturnAsync(taxReturn);
+            NavigationManager.NavigateTo($"/taxreturns/{taxReturn.Id}");
+        }
+    }
+
+    private void Cancel()
+    {
+        if (IsNewTaxReturn)
+        {
+            NavigationManager.NavigateTo("/taxreturns");
+        }
+        else
+        {
+            NavigationManager.NavigateTo($"/taxreturns/{taxReturn.Id}");
+        }
+    }
+}

@@ -1,0 +1,140 @@
+@page "/clients/{id:int}/edit"
+@page "/clients/new"
+@using TaxCRM.Models
+@using TaxCRM.Services
+@inject ClientService ClientService
+@inject NavigationManager NavigationManager
+
+<PageTitle>@(IsNewClient ? "New Client" : "Edit Client")</PageTitle>
+
+<h3>@(IsNewClient ? "New Client" : "Edit Client")</h3>
+
+@if (IsLoading)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <EditForm Model="@client" OnValidSubmit="HandleValidSubmit">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="row">
+            <div class="col-md-6">
+                <div class="mb-3">
+                    <label for="firstName" class="form-label">First Name</label>
+                    <InputText id="firstName" class="form-control" @bind-Value="client.FirstName" />
+                    <ValidationMessage For="@(() => client.FirstName)" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="lastName" class="form-label">Last Name</label>
+                    <InputText id="lastName" class="form-control" @bind-Value="client.LastName" />
+                    <ValidationMessage For="@(() => client.LastName)" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="email" class="form-label">Email</label>
+                    <InputText id="email" class="form-control" @bind-Value="client.Email" />
+                    <ValidationMessage For="@(() => client.Email)" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="phone" class="form-label">Phone</label>
+                    <InputText id="phone" class="form-control" @bind-Value="client.Phone" />
+                    <ValidationMessage For="@(() => client.Phone)" />
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="mb-3">
+                    <label for="address" class="form-label">Address</label>
+                    <InputText id="address" class="form-control" @bind-Value="client.Address" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="city" class="form-label">City</label>
+                    <InputText id="city" class="form-control" @bind-Value="client.City" />
+                </div>
+
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="mb-3">
+                            <label for="state" class="form-label">State</label>
+                            <InputText id="state" class="form-control" @bind-Value="client.State" maxlength="2" />
+                        </div>
+                    </div>
+                    <div class="col-md-8">
+                        <div class="mb-3">
+                            <label for="zipCode" class="form-label">Zip Code</label>
+                            <InputText id="zipCode" class="form-control" @bind-Value="client.ZipCode" maxlength="10" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="ssn" class="form-label">SSN (Last 4 digits)</label>
+                    <InputText id="ssn" class="form-control" @bind-Value="client.SSN" maxlength="9" />
+                </div>
+
+                <div class="mb-3">
+                    <label for="ein" class="form-label">EIN (Last 4 digits)</label>
+                    <InputText id="ein" class="form-control" @bind-Value="client.EIN" maxlength="9" />
+                </div>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <button type="submit" class="btn btn-primary">
+                @(IsNewClient ? "Create Client" : "Update Client")
+            </button>
+            <button type="button" class="btn btn-secondary ms-2" @onclick="Cancel">
+                Cancel
+            </button>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private Client client = new Client();
+    private bool IsLoading = true;
+    private bool IsNewClient => !Id.HasValue;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsNewClient)
+        {
+            client = await ClientService.GetClientByIdAsync(Id.Value) ?? new Client();
+        }
+        IsLoading = false;
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        if (IsNewClient)
+        {
+            await ClientService.CreateClientAsync(client);
+            NavigationManager.NavigateTo("/clients");
+        }
+        else
+        {
+            await ClientService.UpdateClientAsync(client);
+            NavigationManager.NavigateTo($"/clients/{client.Id}");
+        }
+    }
+
+    private void Cancel()
+    {
+        if (IsNewClient)
+        {
+            NavigationManager.NavigateTo("/clients");
+        }
+        else
+        {
+            NavigationManager.NavigateTo($"/clients/{client.Id}");
+        }
+    }
+}

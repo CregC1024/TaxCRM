@@ -1,0 +1,122 @@
+@page "/clients"
+@using TaxCRM.Models
+@using TaxCRM.Services
+@inject ClientService ClientService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Clients</PageTitle>
+
+<h3>Clients</h3>
+
+<div class="mb-3">
+    <div class="row">
+        <div class="col-md-6">
+            <input type="text" class="form-control" placeholder="Search clients..." @bind="searchTerm" @oninput="SearchClients" />
+        </div>
+        <div class="col-md-6 text-end">
+            <button class="btn btn-primary" @onclick="NavigateToNewClient">
+                <i class="bi bi-plus"></i> Add New Client
+            </button>
+        </div>
+    </div>
+</div>
+
+@if (clients == null)
+{
+    <p><em>Loading...</em></p>
+}
+else if (!clients.Any())
+{
+    <p>No clients found.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>City</th>
+                    <th>Tax Returns</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var client in clients)
+                {
+                    <tr>
+                        <td>@client.FullName</td>
+                        <td>@client.Email</td>
+                        <td>@client.Phone</td>
+                        <td>@client.City, @client.State</td>
+                        <td>@client.TaxReturns.Count</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ViewClient(client.Id)">
+                                View
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => EditClient(client.Id)">
+                                Edit
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteClient(client.Id)">
+                                Delete
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<Client>? clients;
+    private string searchTerm = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadClients();
+    }
+
+    private async Task LoadClients()
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            clients = await ClientService.GetClientsAsync();
+        }
+        else
+        {
+            clients = await ClientService.SearchClientsAsync(searchTerm);
+        }
+    }
+
+    private async Task SearchClients()
+    {
+        await Task.Delay(300); // Debounce
+        await LoadClients();
+    }
+
+    private void NavigateToNewClient()
+    {
+        NavigationManager.NavigateTo("/clients/new");
+    }
+
+    private void ViewClient(int id)
+    {
+        NavigationManager.NavigateTo($"/clients/{id}");
+    }
+
+    private void EditClient(int id)
+    {
+        NavigationManager.NavigateTo($"/clients/{id}/edit");
+    }
+
+    private async Task DeleteClient(int id)
+    {
+        if (await ClientService.DeleteClientAsync(id))
+        {
+            await LoadClients();
+        }
+    }
+}
